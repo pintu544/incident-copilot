@@ -10,3 +10,6 @@ test('discord webhook validation',()=>{assert.equal(isDiscordWebhook('https://di
 test('produck code builders escape',()=>{assert.match(buildExaExecuteCode('a"b'),/produck\.call/);assert.equal(buildOsvExecuteCode('bad name!','1'),null);assert.equal(executeBody({result:{status:401,body:{}}}),null)});
 test('triage text',()=>{const t=buildTriageText({repo:'a/b',error:{message:'boom'},suspect:{sha:'1234567x',message:'bad'},rollback:{sha:'7654321x',message:'good'},hypotheses:[],trace:[{status:'ok'}]});assert.match(t,/Rollback recommendation: revert to 7654321/)});
 test('depsFromPatch single-line package.json',()=>{assert.deepEqual(depsFromPatch('+{"name":"x","version":"1.1.0","dependencies":{"lodash":"4.17.20"}}'),[{name:'lodash',version:'4.17.20'}])});
+import {buildGithubCommitsCode,buildVercelDeploymentsCode,summarizeVercelDeployments} from '../lib/produck.mjs';
+test('produck builders use query param',()=>{assert.match(buildGithubCommitsCode('a/b'),/query:\{per_page:10\}/);assert.match(buildVercelDeploymentsCode(),/query:\{limit:5\}/)});
+test('summarizeVercelDeployments',()=>{assert.equal(summarizeVercelDeployments({deployments:[{name:'app',state:'READY',url:'app.vercel.app'}]}),'app · READY · https://app.vercel.app');assert.equal(summarizeVercelDeployments({deployments:[]}),null)});

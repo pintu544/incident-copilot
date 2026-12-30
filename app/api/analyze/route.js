@@ -1,5 +1,5 @@
 import {parseRepo,parseError,depsFromPatch,pickSuspect,deterministicHypotheses,validateHypotheses,buildTriageText} from '../../../lib/incident.mjs';
-import {buildExaExecuteCode,buildOsvExecuteCode,buildGithubCommitsCode,buildVercelDeploymentsCode,executeBody} from '../../../lib/produck.mjs';
+import {buildExaExecuteCode,buildOsvExecuteCode,buildGithubCommitsCode,buildVercelDeploymentsCode,executeBody,summarizeVercelDeployments} from '../../../lib/produck.mjs';
 export const runtime='nodejs'; export const maxDuration=60;
 const H={'User-Agent':'IncidentCopilot-Quackathon','Accept':'application/json'};
 const hits=new Map();
@@ -7,7 +7,7 @@ async function j(url,opts={}){const r=await fetch(url,{...opts,headers:{...H,...
 async function produck(path,body){
   const key=process.env.PRODUCK_API_KEY; if(!key) return null;
   const r=await fetch('https://agentic.tryproduck.com'+path,{method:'POST',headers:{...H,'Authorization':'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
-  if(!r.ok) throw new Error('Produck '+r.status); return r.json();
+  const data=await r.json().catch(()=>({})); if(!r.ok) throw new Error('Produck '+r.status+(data.error?' '+data.error:'')); return data;
 }
 export async function GET(){return Response.json({ok:true,produckConfigured:!!process.env.PRODUCK_API_KEY,discordConfigured:!!process.env.DISCORD_WEBHOOK_URL})}
 export async function POST(req){
@@ -27,7 +27,7 @@ export async function POST(req){
   const wanted=[['list commits','github','/repos/{owner}/{repo}/commits'],['query','osv','/v1/query'],['search','exa','/search'],['list deployments','vercel','/v7/deployments']];
   if(hasKey){
     const found=await Promise.all(wanted.map(async([q,p,path])=>{
-      try{const s=await produck('/api/v1/search',{query:q,provider:p});const c=(s?.candidates||[]).find(x=>x.path===path);return c?c.routeId:p+' route not found';}
+      try{const s=await produck('/api/v1/search',{query:q,provider:p});const c=(s?.candidates||[]).find(x=>x.path===path);return c?c.routeId+' ['+(c.auth_status||'unknown')+']':p+' route not found';}
       catch(e){return p+' search error '+e.message}
     }));
     step('Discover services','Produck search','Produck search','ok','Agent picked routes per subtask: '+found.join(' · '));
@@ -37,8 +37,8 @@ export async function POST(req){
   if(hasKey){
     try{const ex=await produck('/api/v1/execute',{code:buildGithubCommitsCode(repo)});const b=executeBody(ex);
       if(Array.isArray(b)){commits=b;step('Recent commits','GitHub','Produck execute','ok',b.length+' commits via Produck execute.');}
-      else step('Recent commits','GitHub','Produck execute','fallback','Quirk: Produck execute returned '+(ex?.result?.status||ex?.error||'no result')+' (provider auth not connected) → retry via direct GitHub API, labelled.');
-    }catch(e){step('Recent commits','GitHub','Produck execute','fallback','Quirk: Produck execute '+e.message+' (provider auth not connected) → retry via direct GitHub API, labelled.')}
+      else step('Recent commits','GitHub','Produck execute','fallback','Quirk: Produck execute returned '+(ex?.result?.status||ex?.error||'no result')+' (route auth_status connect_required in Produck Connections) → retry via direct GitHub API, labelled.');
+    }catch(e){step('Recent commits','GitHub','Produck execute','fallback','Quirk: Produck execute '+e.message+' (route auth_status connect_required in Produck Connections) → retry via direct GitHub API, labelled.')}
   }
   if(!commits.length){
     try{commits=await j('https://api.github.com/repos/'+repo+'/commits?per_page=10');
@@ -94,9 +94,9 @@ export async function POST(req){
     }catch(e){step('Deployments','GitHub Deployments',direct,'error',e.message)} };
   const vercelTask=async()=>{ if(!hasKey) return;
     try{const ex=await produck('/api/v1/execute',{code:buildVercelDeploymentsCode()});const b=executeBody(ex);
-      if(b) step('Deployments','Vercel','Produck execute','ok','Vercel deployments returned via Produck.');
-      else step('Deployments','Vercel','Produck execute','fallback','Vercel via Produck returned '+(ex?.result?.status||ex?.error||'no result')+' — provider not connected in Produck Connections, labelled unavailable, never faked. Connect Vercel there to enable.');
-    }catch(e){step('Deployments','Vercel','Produck execute','fallback','Vercel via Produck '+e.message+' — provider not connected in Produck Connections, labelled unavailable, never faked. Connect Vercel there to enable.')} };
+      const summary=summarizeVercelDeployments(b); if(summary) step('Deployments','Vercel','Produck execute','ok','Latest Vercel deployments via Produck: '+summary); else if(b) step('Deployments','Vercel','Produck execute','ok','Vercel deployments returned via Produck (none listed).');
+      else step('Deployments','Vercel','Produck execute','fallback','Vercel via Produck returned '+(ex?.result?.status||ex?.error||'no result')+' — route auth_status connect_required — save the custom Vercel connection in Produck Connections to enable; labelled unavailable, never faked.');
+    }catch(e){step('Deployments','Vercel','Produck execute','fallback','Vercel via Produck '+e.message+' — route auth_status connect_required — save the custom Vercel connection in Produck Connections to enable; labelled unavailable, never faked.')} };
   await Promise.all([osvTask(),exaTask(),hnTask(),ghDeployTask(),vercelTask()]);
   // Synthesis: Nebius cited JSON, validated; deterministic fallback.
   const ev={suspect,suspectCitations:[suspectCite],vulns,upstream,upstreamCitations:trace.filter(t=>t.step==='Upstream check'&&t.status==='ok').map(t=>t.id)};
