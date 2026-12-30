@@ -1,0 +1,12 @@
+import test from 'node:test'; import assert from 'node:assert';
+import {parseRepo,parseError,depsFromPatch,pickSuspect,validateHypotheses,isDiscordWebhook,buildTriageText} from '../lib/incident.mjs';
+import {buildExaExecuteCode,buildOsvExecuteCode,executeBody} from '../lib/produck.mjs';
+test('parseRepo',()=>{assert.equal(parseRepo('pintu544/incident-copilot-demo'),'pintu544/incident-copilot-demo');assert.equal(parseRepo('https://github.com/a/b.git'),'a/b');assert.equal(parseRepo('nope'),null)});
+test('parseError extracts file',()=>{const e=parseError("TypeError: x\n at f (src/checkout.js:5:16)");assert.deepEqual(e.files,['src/checkout.js']);assert.match(e.message,/TypeError/)});
+test('depsFromPatch',()=>{assert.deepEqual(depsFromPatch('+    "lodash": "4.17.20",\n-    "x": "1.0.0"'),[{name:'lodash',version:'4.17.20'}])});
+test('pickSuspect prefers stack file + package.json',()=>{const s=pickSuspect([{sha:'aaa',message:'docs',files:['README.md']},{sha:'bbb',message:'feat lodash',files:['src/checkout.js','package.json']}],['src/checkout.js']);assert.equal(s.sha,'bbb')});
+test('validateHypotheses rejects uncited',()=>{assert.equal(validateHypotheses([{title:'x',citations:['t99']}],['t1']),null);assert.equal(validateHypotheses([{title:'x',citations:['t1']}],['t1']).length,1)});
+test('discord webhook validation',()=>{assert.equal(isDiscordWebhook('https://discord.com/api/webhooks/1/abc'),true);assert.equal(isDiscordWebhook('https://evil.com/api/webhooks/1'),false)});
+test('produck code builders escape',()=>{assert.match(buildExaExecuteCode('a"b'),/produck\.call/);assert.equal(buildOsvExecuteCode('bad name!','1'),null);assert.equal(executeBody({result:{status:401,body:{}}}),null)});
+test('triage text',()=>{const t=buildTriageText({repo:'a/b',error:{message:'boom'},suspect:{sha:'1234567x',message:'bad'},rollback:{sha:'7654321x',message:'good'},hypotheses:[],trace:[{status:'ok'}]});assert.match(t,/Rollback recommendation: revert to 7654321/)});
+test('depsFromPatch single-line package.json',()=>{assert.deepEqual(depsFromPatch('+{"name":"x","version":"1.1.0","dependencies":{"lodash":"4.17.20"}}'),[{name:'lodash',version:'4.17.20'}])});
