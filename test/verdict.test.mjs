@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert';
-import {extractDiffEvidence,formatDiffEvidence,filterUpstream,advisoryNotes,deterministicHypotheses,stabilizeVerdict,sanitizeLlmHypotheses,factSupported,isErrorRestatement} from '../lib/incident.mjs';
+import {parseError,extractDiffEvidence,formatDiffEvidence,filterUpstream,advisoryNotes,deterministicHypotheses,stabilizeVerdict,sanitizeLlmHypotheses,factSupported,isErrorRestatement} from '../lib/incident.mjs';
 import {matchDeployments,summarizeVercelDeployments,publicVercelUrl} from '../lib/produck.mjs';
 
 const demoPatch=`@@ -1,10 +1,10 @@
@@ -70,8 +70,9 @@ test('unrelated Exa hits are dropped; repo or stack-file hits are kept',()=>{
 });
 
 test('discountCode checkout hit from another repo is not a hypothesis',()=>{
+  const parsed=parseError("TypeError: Cannot read properties of undefined (reading 'trim')\n    at normalizeEmail (src/checkout.js:5:16)\n    at buildCheckout (src/checkout.js:8:18)");
   const hit={title:'Fix null discountCode crash in POST /checkout and add regression tests',url:'https://github.com/babonet/dockside-checkout-api/issues/6'};
-  const {kept,related}=filterUpstream([hit],{repo:'pintu544/incident-copilot-demo',error,suspect});
+  const {kept,related}=filterUpstream([hit],{repo:'pintu544/incident-copilot-demo',error:parsed,suspect});
   assert.equal(kept.length,0);
   assert.equal(related.length,1);
   const ranked=deterministicHypotheses({...ev,relevantUpstream:kept,error});
