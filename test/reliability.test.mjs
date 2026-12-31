@@ -24,7 +24,10 @@ test('fetchJsonWithRetry keeps status when an error body is null',async()=>{
   const orig=globalThis.fetch;
   globalThis.fetch=async()=>({ok:false,status:404,json:async()=>null});
   try{
-    await assert.rejects(()=>fetchJsonWithRetry('https://api.github.com/repos/x/y/commits',{},{retries:0,backoffMs:1}),/404/);
+    await assert.rejects(
+      ()=>fetchJsonWithRetry('https://api.github.com/repos/x/y/commits',{},{retries:0,backoffMs:1}),
+      err=>err.status===404 && /404/.test(err.message)
+    );
   } finally { globalThis.fetch=orig; }
 });
 

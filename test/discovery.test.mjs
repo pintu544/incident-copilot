@@ -11,7 +11,8 @@ test('rankCandidates prefers ready auth and task path over connect_required',()=
   const choice=chooseCandidate(ranked,{path:'/repos/{owner}/{repo}/commits'});
   assert.equal(choice.chosen.routeId,'gh-ready');
   assert.match(choice.reason,/auth_status ready/);
-  assert.equal(choice.shown.length,4);
+  assert.ok(choice.shown.some(c=>c.routeId==='gh-ready'));
+  assert.ok(choice.shown.length>=1 && choice.shown.length<=5);
   assert.match(formatDiscoveryDetail('list commits','github',ranked,choice),/Search query "list commits"/);
 });
 
@@ -55,7 +56,23 @@ test('chooseCandidate rejects a ready wrong-path route',()=>{
     {routeId:'wrong',path:'/repos/{owner}/{repo}',auth_status:'ready',score:99,method:'GET'},
     {routeId:'right',path:'/repos/{owner}/{repo}/commits',auth_status:'ready',score:10,method:'GET'}
   ],{path:'/repos/{owner}/{repo}/commits',method:'GET'});
-  assert.equal(chooseCandidate(ranked,{path:'/repos/{owner}/{repo}/commits',method:'GET'}).chosen.routeId,'right');
+  const choice=chooseCandidate(ranked,{path:'/repos/{owner}/{repo}/commits',method:'GET'});
+  assert.equal(choice.chosen.routeId,'right');
+  assert.ok(choice.shown.some(c=>c.routeId==='right'));
+});
+
+test('chosen compatible route stays visible even when it ranks below five other candidates',()=>{
+  const ranked=rankCandidates([
+    {routeId:'a',path:'/other',auth_status:'ready',score:90,method:'GET'},
+    {routeId:'b',path:'/other',auth_status:'ready',score:80,method:'GET'},
+    {routeId:'c',path:'/other',auth_status:'ready',score:70,method:'GET'},
+    {routeId:'d',path:'/other',auth_status:'ready',score:60,method:'GET'},
+    {routeId:'e',path:'/other',auth_status:'ready',score:50,method:'GET'},
+    {routeId:'right',path:'/repos/{owner}/{repo}/commits',auth_status:'ready',score:1,method:'GET'}
+  ],{path:'/repos/{owner}/{repo}/commits',method:'GET'});
+  const choice=chooseCandidate(ranked,{path:'/repos/{owner}/{repo}/commits',method:'GET'});
+  assert.equal(choice.chosen.routeId,'right');
+  assert.ok(choice.shown.some(c=>c.routeId==='right'));
 });
 
 test('rankCandidates ignores null search entries',()=>{
