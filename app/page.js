@@ -52,7 +52,7 @@ export default function Page(){
     </header>
 
     <section className="intro" aria-label="What this does">
-      <p className="lede">Paste a production error and its repo. The agent <strong>discovers the best service for each subtask</strong> instead of using hardcoded wrappers, then returns ranked, cited causes and a rollback call for a human to approve.</p>
+      <p className="lede">Paste a production error and its repo. The agent <strong>searches Produck for the best available route per subtask</strong> and executes the route it selected, then returns ranked, cited causes and a rollback call for a human to approve.</p>
       <ol className="flow">
         <li><b>1 · Discover</b><span>Produck <code>search</code> picks routes: GitHub, OSV, Exa, Vercel</span></li>
         <li><b>2 · Execute</b><span>Produck <code>execute</code> runs them; fallbacks are labelled, never faked</span></li>
@@ -98,7 +98,7 @@ export default function Page(){
         {busy&&<div className="loader" aria-live="polite">
           <p className="loader-head"><Loader2 size={15} className="spin" aria-hidden/> Agent working — {elapsed}s. Real API calls, usually under a minute.</p>
           <div className="bar" role="progressbar" aria-label="Triage in progress"><span/></div>
-          <ol>{STEPS.map((s,i)=><li key={s} className={elapsed>=i*4?'on':''} style={{animationDelay:(i*0.35)+'s'}}>{s}</li>)}</ol>
+          <ol>{STEPS.map(s=><li key={s}>{s}</li>)}</ol><p className="hint">Steps light up in the trace when they actually finish — this list is the plan, not live progress.</p>
         </div>}
       </section>
 
@@ -123,7 +123,7 @@ export default function Page(){
           </div>
           {top&&<p className="verdict-top">{top.title}</p>}
           <p className="pending"><ShieldAlert size={15} aria-hidden/> Pending decision: {data.rollback
-            ? <>approve rollback to <code>{data.rollback.sha.slice(0,7)}</code>{', or keep investigating.'}</>
+            ? <>approve rollback to suspect's parent <code>{data.rollback.sha.slice(0,7)}</code>{', or keep investigating.'}</>
             : 'no rollback recommended on this evidence — keep investigating.'}</p>
 
           <h3 className="section-h">Ranked root-cause hypotheses</h3>

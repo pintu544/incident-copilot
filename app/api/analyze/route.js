@@ -1,5 +1,5 @@
 import {parseRepo,parseError,depsFromPatch,pickSuspect,deterministicHypotheses,validateHypotheses,buildTriageText} from '../../../lib/incident.mjs';
-import {buildExaExecuteCode,buildOsvExecuteCode,buildGithubCommitsCode,buildVercelDeploymentsCode,executeBody,extractCommits,summarizeVercelDeployments} from '../../../lib/produck.mjs';
+import {buildExaExecuteCode,buildOsvExecuteCode,buildGithubCommitsCode,buildGithubCommitDetailCode,buildVercelDeploymentsCode,matchDeployments,executeBody,extractCommits,summarizeVercelDeployments} from '../../../lib/produck.mjs';
 export const runtime='nodejs'; export const maxDuration=60;
 const H={'User-Agent':'IncidentCopilot-Quackathon','Accept':'application/json'};
 const hits=new Map();
@@ -24,18 +24,28 @@ export async function POST(req){
   const hasKey=!!process.env.PRODUCK_API_KEY; const direct='Direct public API (labelled fallback)';
   step('Parse error','Code parser','Local code','ok','Message: '+error.message+(error.files.length?' · files: '+error.files.join(', '):'')+(error.packages.length?' · packages: '+error.packages.join(', '):''));
   // Discover routes for every subtask in parallel via Produck search.
-  const wanted=[['list commits','github','/repos/{owner}/{repo}/commits'],['query','osv','/v1/query'],['search','exa','/search'],['list deployments','vercel','/v7/deployments']];
+  const wanted=[['commits','list commits','github','/repos/{owner}/{repo}/commits'],['commitDetail','get commit','github','/repos/{owner}/{repo}/commits/{ref}'],['osv','query','osv','/v1/query'],['exa','search','exa','/search'],['vercel','list deployments','vercel','/v7/deployments']];
+  const routes={};
   if(hasKey){
-    const found=await Promise.all(wanted.map(async([q,p,path])=>{
-      try{const s=await produck('/api/v1/search',{query:q,provider:p});const c=(s?.candidates||[]).find(x=>x.path===path);return c?c.routeId+' ['+(c.auth_status||'unknown')+']':p+' route not found';}
-      catch(e){return p+' search error '+e.message}
+    const found=await Promise.all(wanted.map(async([key,q,p,path])=>{
+      try{const s=await produck('/api/v1/search',{query:q,provider:p});
+        const cands=s?.candidates||[];
+        // Genuine selection: prefer exact path with ready/public/instant auth;
+        // connect_required candidates are rejected and named in the trace.
+        const usable=cands.filter(x=>x.path===path&&x.auth_status!=='connect_required');
+        const rejected=cands.filter(x=>x.path===path&&x.auth_status==='connect_required').length;
+        const c=usable[0];
+        if(c){routes[key]=c.routeId;return key+' → '+p+' '+path+' ['+c.auth_status+'] selected'+(rejected?' ('+rejected+' connect_required alternative rejected)':'');}
+        return key+' → no usable '+p+' route'+(rejected?' (only connect_required)':' found');
+      }catch(e){return key+' search error '+e.message}
     }));
-    step('Discover services','Produck search','Produck search','ok','Agent picked routes per subtask: '+found.join(' · '));
+    const missing=wanted.filter(([k])=>!routes[k]).length;
+    step('Discover services','Produck search','Produck search',missing?'fallback':'ok','Search chose the route per subtask by auth readiness; execute uses these routeIds: '+found.join(' · '));
   } else step('Discover services','Produck search',direct,'fallback','No PRODUCK_API_KEY — direct public APIs used, honestly labelled.');
   // GitHub commits: try Produck execute, surface quirk, fall back direct.
   let commits=[];
   if(hasKey){
-    try{const ex=await produck('/api/v1/execute',{code:buildGithubCommitsCode(repo)});const list=extractCommits(executeBody(ex));
+    try{const ex=await produck('/api/v1/execute',{code:buildGithubCommitsCode(repo,routes.commits)});const list=extractCommits(executeBody(ex));
       if(list?.length){commits=list;step('Recent commits','GitHub','Produck execute','ok',list.length+' commits via Produck execute (authenticated GitHub route).');}
       else step('Recent commits','GitHub','Produck execute','fallback','Produck execute returned '+(ex?.result?.status||ex?.error||'no result')+' → retry via direct GitHub API, labelled.');
     }catch(e){step('Recent commits','GitHub','Produck execute','fallback','Produck execute '+e.message+' → retry via direct GitHub API, labelled.')}
@@ -46,18 +56,21 @@ export async function POST(req){
     }catch(e){return Response.json({error:'Could not read commits for '+repo+': '+e.message,trace},{status:502})}
   }
   // Commit details (files + patches) for the newest 6, in parallel.
+  let detailVia=direct,detailOk=0;
   const detailed=await Promise.all(commits.slice(0,6).map(async c=>{
-    const base={sha:c.sha,message:(c.commit?.message||'').split('\n')[0],date:c.commit?.author?.date,url:c.html_url,files:[],deps:[]};
-    try{const d=await j('https://api.github.com/repos/'+repo+'/commits/'+c.sha);
-      return {...base,files:(d.files||[]).map(f=>f.filename),
-        deps:(d.files||[]).filter(f=>f.filename.endsWith('package.json')).flatMap(f=>depsFromPatch(f.patch))};
-    }catch{return base}
+    const base={sha:c.sha,message:(c.commit?.message||'').split('\n')[0],date:c.commit?.author?.date,url:c.html_url,parents:(c.parents||[]).map(x=>x.sha),files:[],deps:[]};
+    let d=null;
+    if(hasKey&&routes.commitDetail){try{const ex=await produck('/api/v1/execute',{code:buildGithubCommitDetailCode(repo,c.sha,routes.commitDetail)});d=executeBody(ex);if(d?.files)detailVia='Produck execute';}catch{}}
+    if(!d?.files){try{d=await j('https://api.github.com/repos/'+repo+'/commits/'+c.sha);}catch{return base}}
+    detailOk++;
+    return {...base,parents:(d.parents||base.parents.map(sha=>({sha}))).map(x=>x.sha),files:(d.files||[]).map(f=>f.filename),
+      deps:(d.files||[]).filter(f=>f.filename.endsWith('package.json')).flatMap(f=>depsFromPatch(f.patch))};
   }));
   const suspect=pickSuspect(detailed,error.files);
   const suspectIdx=suspect?detailed.findIndex(c=>c.sha===suspect.sha):-1;
-  const rollback=suspect&&detailed[suspectIdx+1]?detailed[suspectIdx+1]:null;
-  const suspectCite=step('Suspect commit','GitHub commit diffs',direct,suspect?'ok':'fallback',
-    suspect?suspect.sha.slice(0,7)+' "'+suspect.message+'" — '+suspect.why.join('; '):'No recent commit touches the implicated files or dependencies.');
+  const parentSha=suspect?.parents?.[0]; const rollback=suspect&&parentSha?(detailed.find(c=>c.sha===parentSha)||{sha:parentSha,message:'parent of suspect commit (verified ancestry)',url:'https://github.com/'+repo+'/commit/'+parentSha}):null;
+  const suspectCite=step('Suspect commit','GitHub commit diffs',detailVia,suspect?'ok':'fallback',
+    suspect?suspect.sha.slice(0,7)+' "'+suspect.message+'" — '+suspect.why.join('; ')+' ('+detailOk+'/6 commit diffs read via '+detailVia+')':(detailOk?'No recent commit touches the implicated files or dependencies.':'Commit diffs unavailable — suspect evidence missing, not verified absent.'));
   // OSV for deps changed in suspect commit + packages named in stack.
   const depMap=new Map();
   for(const d of suspect?.deps||[]) depMap.set(d.name,d);
@@ -67,7 +80,7 @@ export async function POST(req){
     if(!depMap.size){step('Vulnerabilities','OSV',direct,'fallback','No changed/named dependency to check — nothing invented.');return}
     await Promise.all([...depMap.values()].slice(0,4).map(async dep=>{
       let osv=null,via=direct,note='';
-      if(hasKey){try{const ex=await produck('/api/v1/execute',{code:buildOsvExecuteCode(dep.name,dep.version)});osv=executeBody(ex);
+      if(hasKey){try{const ex=await produck('/api/v1/execute',{code:buildOsvExecuteCode(dep.name,dep.version,routes.osv)});osv=executeBody(ex);
         if(osv&&!osv.code) via='Produck execute'; else {osv=null;note='Produck execute returned '+(ex?.result?.status||'no result')+', direct OSV fallback. ';}
       }catch(e){note='Produck execute error '+e.message+', direct OSV fallback. '}}
       try{if(!osv) osv=await j('https://api.osv.dev/v1/query',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({package:{name:dep.name,ecosystem:'npm'},...(dep.version?{version:dep.version}:{})})});
@@ -78,10 +91,10 @@ export async function POST(req){
     }));
   };
   const exaTask=async()=>{ if(!hasKey) return;
-    try{const ex=await produck('/api/v1/execute',{code:buildExaExecuteCode(error.message+' outage OR known issue')});const b=executeBody(ex);
+    try{const ex=await produck('/api/v1/execute',{code:buildExaExecuteCode(error.message+' outage OR known issue',routes.exa)});const b=executeBody(ex);
       if(b?.results?.length){upstream=b.results.slice(0,3).map(r=>({title:r.title,url:r.url}));
         step('Upstream check','Exa','Produck execute','ok',upstream.map(u=>u.title).join(' · '));}
-      else step('Upstream check','Exa','Produck execute','fallback','No Exa results for this error string.');
+      else step('Upstream check','Exa','Produck execute','ok','Exa search ran; no results for this error string.');
     }catch(e){step('Upstream check','Exa','Produck execute','error',e.message)} };
   const hnTask=async()=>{
     try{const hn=await j('https://hn.algolia.com/api/v1/search?query='+encodeURIComponent(error.message.slice(0,80))+'&tags=story&hitsPerPage=3');
@@ -93,10 +106,12 @@ export async function POST(req){
       step('Deployments','GitHub Deployments',direct,deps.length?'ok':'fallback',deps.length?deps.map(d=>d.environment+' @ '+String(d.sha).slice(0,7)).join(' · '):'No GitHub deployments recorded for this repo.');
     }catch(e){step('Deployments','GitHub Deployments',direct,'error',e.message)} };
   const vercelTask=async()=>{ if(!hasKey) return;
-    try{const ex=await produck('/api/v1/execute',{code:buildVercelDeploymentsCode()});const b=executeBody(ex);
-      const summary=summarizeVercelDeployments(b); if(summary) step('Deployments','Vercel','Produck execute','ok','Latest Vercel deployments via Produck: '+summary); else if(b) step('Deployments','Vercel','Produck execute','ok','Vercel deployments returned via Produck (none listed).');
-      else step('Deployments','Vercel','Produck execute','fallback','Vercel via Produck returned '+(ex?.result?.status||ex?.error||'no result')+' — route auth_status connect_required — save the Vercel token under Produck Connections → Indexed → Vercel to enable; labelled unavailable, never faked.');
-    }catch(e){step('Deployments','Vercel','Produck execute','fallback','Vercel via Produck '+e.message+' — route auth_status connect_required — save the Vercel token under Produck Connections → Indexed → Vercel to enable; labelled unavailable, never faked.')} };
+    try{const ex=await produck('/api/v1/execute',{code:buildVercelDeploymentsCode(routes.vercel)});const b=executeBody(ex);
+      const summary=summarizeVercelDeployments(b,repo);
+      if(summary) step('Deployments','Vercel','Produck execute','ok','Vercel deployments matching '+repo+' via Produck: '+summary);
+      else if(b) step('Deployments','Vercel','Produck execute','ok','Vercel via Produck returned deployments, none matching '+repo+' — unrelated account deployments withheld.');
+      else step('Deployments','Vercel','Produck execute','fallback','Vercel via Produck returned '+(ex?.result?.status||ex?.error||'no result')+'; labelled unavailable, never faked.');
+    }catch(e){step('Deployments','Vercel','Produck execute','fallback','Vercel via Produck failed: '+e.message+'; labelled unavailable, never faked.')} };
   await Promise.all([osvTask(),exaTask(),hnTask(),ghDeployTask(),vercelTask()]);
   // Synthesis: Nebius cited JSON, validated; deterministic fallback.
   const ev={suspect,suspectCitations:[suspectCite],vulns,upstream,upstreamCitations:trace.filter(t=>t.step==='Upstream check'&&t.status==='ok').map(t=>t.id)};

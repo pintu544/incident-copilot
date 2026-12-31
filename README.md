@@ -1,18 +1,23 @@
 # Incident Copilot
 
-Paste a production error + GitHub repo. An agent picks the best service per
-subtask via **Produck `search`/`execute`** (no hardcoded API wrappers for the
-discovery step) and returns ranked, cited root-cause hypotheses plus a
-rollback recommendation. Human approves everything; nothing auto-executes.
+Paste a production error + GitHub repo. The agent **searches Produck for the
+best available route per subtask** (selected by auth readiness; connect_required
+candidates are rejected in the trace), **executes the discovered routeIds**, and
+returns ranked, cited root-cause hypotheses plus a rollback recommendation
+(the suspect commit's verified parent). Human approves everything; nothing
+auto-executes.
+
+Live: https://incidentscopilot.xyz
 
 Built for Quackathon (theme: "Give your agents the best services for any task").
 
 ## How it works
 1. Parse the error (message, stack files, packages) in code.
-2. Produck `search` discovers routes per subtask: GitHub commits, OSV query,
-   Exa search, Vercel deployments.
-3. Produck `execute` calls OSV + Exa + authenticated GitHub commits +
-   Vercel deployments live (verified 31 Dec 2026: GitHub commits and
+2. Produck `search` discovers routes per subtask: GitHub commits + commit
+   diffs, OSV query, Exa search, Vercel deployments.
+3. Produck `execute` runs the discovered routeIds: OSV + Exa + authenticated
+   GitHub commits and commit diffs + repo-matched Vercel deployments live
+   (unrelated account deployments are withheld, never shown) (verified 31 Dec 2026: GitHub commits and
    Vercel `/v7/deployments`, `/v10/projects`, `/v2/user` all
    `auth_status: ready`, execute 200; GitHub body wraps commits as
    `{commits:[...]}`). If a route ever drops back to
