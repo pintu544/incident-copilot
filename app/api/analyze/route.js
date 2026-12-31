@@ -173,7 +173,7 @@ async function analyze(req,body,repo,error){
     const base={sha:c.sha,message:(c.commit?.message||'').split('\n')[0],date:c.commit?.author?.date,url:c.html_url,parents:(c.parents||[]).map(x=>x.sha),files:[],deps:[],patches:[]};
     let d=null,via=direct;
     if(hasKey&&routes.commitDetail){try{const ex=await executeWithQuirk(buildGithubCommitDetailCode(repo,c.sha,routes.commitDetail),routes.commitDetail,'GitHub commit diff',noteRetry('GitHub commit diff execute'),step);d=executeBody(ex);if(d?.files)via='Produck execute';}catch{}}
-    if(!d?.files){try{d=await j('https://api.github.com/repos/'+repo+'/commits/'+c.sha);via=direct;}catch{return base}}
+    if(!d?.files){try{d=await j('https://api.github.com/repos/'+repo+'/commits/'+c.sha);via=direct;}catch{return {...base,detailMissing:true}}}
     if(via==='Produck execute') detailProduck++; else detailDirect++;
     detailOk++;
     const files=d.files||[];
@@ -242,7 +242,7 @@ async function analyze(req,body,repo,error){
     }catch(e){step('Upstream check','Hacker News',direct,'error',e.message)} };
   const ghDeployTask=async()=>{
     try{const deps=await j('https://api.github.com/repos/'+repo+'/deployments?per_page=3');
-      step('Deployments','GitHub Deployments',direct,deps.length?'ok':'fallback',deps.length?deps.map(d=>d.environment+' @ '+String(d.sha).slice(0,7)).join(' · '):'No GitHub deployments recorded for this repo.');
+      step('Deployments','GitHub Deployments',direct,'ok',deps.length?deps.map(d=>d.environment+' @ '+String(d.sha).slice(0,7)).join(' · '):'No GitHub deployments recorded for this repo.');
     }catch(e){step('Deployments','GitHub Deployments',direct,'error',githubReadError(repo,e,'deployments').error)} };
   const vercelTask=async()=>{ if(!hasKey) return;
     try{const ex=await executeWithQuirk(buildVercelDeploymentsCode(routes.vercel),routes.vercel,'Vercel deployments',noteRetry('Vercel execute'),step);const b=executeBody(ex);
@@ -257,7 +257,9 @@ async function analyze(req,body,repo,error){
   const publicSuspect=suspect?{sha:suspect.sha,message:suspect.message,date:suspect.date,url:suspect.url,parents:suspect.parents,files:suspect.files,deps:suspect.deps,score:suspect.score,why:suspect.why,diffEvidence}:null;
   const publicCommits=detailed.map(({patches,...c})=>c);
   // Synthesis: rule-based ranking is authoritative; Nebius may explain, never reorder.
-  const ev={suspect:publicSuspect,suspectCitations:[suspectCite],vulns,upstream:relevantUpstream,relevantUpstream,upstreamCitations:trace.filter(t=>t.step==='Upstream check'&&t.status==='ok').map(t=>t.id),rollback,error,errorFiles:error.files,diffEvidence};
+  const detailMissing=detailed.filter(c=>c.detailMissing).length;
+  if(detailMissing) step('Commit details','GitHub commit diffs',detailVia,'fallback','Partial evidence — '+(detailed.length-detailMissing)+'/'+detailed.length+' commit details available; confidence capped, verify before rollback.');
+  const ev={partialEvidence:detailMissing?{missing:detailMissing,total:detailed.length}:null,suspect:publicSuspect,suspectCitations:[suspectCite],vulns,upstream:relevantUpstream,relevantUpstream,upstreamCitations:trace.filter(t=>t.step==='Upstream check'&&t.status==='ok').map(t=>t.id),rollback,error,errorFiles:error.files,diffEvidence};
   let hypotheses=deterministicHypotheses(ev);
   let synthesis='Rule-based ranking (suspect commit first; advisories kept separate; every claim cites a trace step)';
   if(process.env.NEBIUS_API_KEY){

@@ -1,7 +1,8 @@
 # Incident Copilot — Quackathon write-up
 
 - Live: https://incidentscopilot.xyz
-- Demo video: https://youtu.be/RlB5nsNZrQ8
+- Demo video: https://youtu.be/RlB5nsNZrQ8 (earlier UI; current discovery
+  panel + service summary are on the live site — re-record if time allows)
 - Repo: https://github.com/pintu544/incident-copilot
 - Seeded demo repo: https://github.com/pintu544/incident-copilot-demo
 - Close: 1 Jan 2027, 20:00 IST
@@ -33,10 +34,12 @@ On the seeded demo, suspect `9f294fb` maps to rollback target `7a7e982`.
    summary of GitHub, OSV, Exa, and Vercel via Produck, plus the fallback
    count.
 2. **Creative dynamic discovery.** The discovery panel lists each search
-   query, 3–5 ranked candidates, and why one route won on auth readiness
-   or score.
+   query, up to 5 compatible candidates (often 1), and why one route won
+   on auth readiness or score. Provider ranking is shown; execute uses
+   the provider-scoped route search inside predefined integrations.
 3. **Live working demo.** https://incidentscopilot.xyz and the seeded demo
-   repo. If execute returns 4xx, the trace shows the schema read, the
+   repo. If execute returns an eligible parameter 4xx (not 401/403/404/429) and
+   a supported rewrite exists, the trace shows the schema read, the
    parameter fix, and `fixed and retried`.
 
 ## Demo script
@@ -52,3 +55,15 @@ On the seeded demo, suspect `9f294fb` maps to rollback target `7a7e982`.
 - Live app: https://incidentscopilot.xyz
 - Video: https://youtu.be/RlB5nsNZrQ8
 - Demo repo: https://github.com/pintu544/incident-copilot-demo
+
+## Filing checklist (1 Jan, file only on Pintu's go)
+- Tests 49/49 at filing commit; live seeded run re-verified before filing
+  (suspect 9f294fb first, rollback 7a7e982). Produck can 504 intermittently:
+  fallbacks are labelled and the verdict still returns; pre-warm once,
+  wait ~30s and re-run if the trace is all-fallback.
+- Fallbacks are labelled in trace: Hacker News + GitHub Deployments are
+  direct checks; Nebius explanation is a direct API, ranking is rule-based.
+- X post already published 31 Dec: status 2138667177402302780 (@AnuragKuma47439).
+- Organiser form: https://hack.produck.dev/quack/ — check signed-in
+  countdown/fields in browser before filing; deadline 1 Jan 20:00 IST.
+- After filing: test every filed link (live, repo, demo repo, video).

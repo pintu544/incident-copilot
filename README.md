@@ -6,7 +6,8 @@ cited verdict plus a rollback recommendation (the suspect commit's verified
 parent). A human approves everything; nothing auto-executes.
 
 - Live: https://incidentscopilot.xyz
-- Demo video: https://youtu.be/RlB5nsNZrQ8
+- Demo video: https://youtu.be/RlB5nsNZrQ8 (recorded on the earlier UI;
+  the current discovery panel and service summary are on the live site)
 - App repo: https://github.com/pintu544/incident-copilot
 - Seeded demo repo: https://github.com/pintu544/incident-copilot-demo
 
@@ -37,11 +38,12 @@ flowchart TD
 
 ## How it works
 1. Parse the error (message, stack files, packages) in code.
-2. Produck `search` ranks providers, then ranks routes for each subtask.
-   The trace and UI show the query, the top 3–5 candidates, and why one
-   was chosen (auth readiness, search score, path fit). Route IDs come
-   from that search, not a hardcoded ID table. `connect_required`
-   candidates are rejected in the trace.
+2. Produck `search` ranks candidates inside predefined GitHub/OSV/Exa/Vercel
+   integrations (provider ranking is shown for transparency; execute uses
+   the provider-scoped route search). The trace and UI show the query, up
+   to 5 compatible candidates (often 1), and why one was chosen (auth
+   readiness, search score, path fit). Route IDs come from that search,
+   not a hardcoded ID table. `connect_required` candidates are rejected.
 3. Produck `execute` runs the discovered routeIds. For eligible
    parameter-related 4xx responses (not 401, 403, 404, or 429), the agent
    reads the error and `GET /api/v1/routes/:routeId` schema/quirks, fixes
@@ -82,7 +84,8 @@ Use "Try seeded demo incident". Expected mapping:
 - Produck auth status is shown in the UI (`key configured` or `key missing`).
 - Discover records each route's `auth_status`. `connect_required` routes are
   rejected, not executed.
-- Produck 5xx, 429, and timeouts retry with backoff (up to two retries).
+- Produck 5xx, 429, and timeouts retry with backoff (search/GET: 1 retry;
+  execute: up to 2 retries).
   Each retry and any later fallback is written to the trace.
 - A missing or private GitHub repo returns a clear 404 message, not a raw
   `api.github.com 404`.
@@ -104,7 +107,9 @@ npm start
 Required for the full Produck path: `PRODUCK_API_KEY`.
 Optional: `NEBIUS_API_KEY` (explanations), `DISCORD_WEBHOOK_URL` (post triage card).
 
-Without `PRODUCK_API_KEY`, the app still runs on labelled public fallbacks.
+Without `PRODUCK_API_KEY`, the app runs on labelled public fallbacks
+(GitHub, OSV, Hacker News); Exa is not run and Vercel falls through to
+GitHub Deployments.
 Optional `GITHUB_TOKEN` authenticates only that labelled GitHub fallback
 (useful when the shared unauthenticated GitHub quota is exhausted).
 
@@ -126,9 +131,11 @@ Optional `GITHUB_TOKEN` authenticates only that labelled GitHub fallback
 
 ## What wins
 From the kickoff deck:
-1. **Real multi-API execution.** GitHub, OSV, Exa, and Vercel run through
-   Produck execute. The UI prints a per-service summary such as
-   `GitHub via Produck ✓, OSV via Produck ✓, Exa via Produck ✓, Vercel via Produck ✓, fallbacks: 0`.
+1. **Real multi-API execution.** When a Produck key and usable routes are
+   available, GitHub, OSV, Exa, and Vercel run through Produck execute.
+   The UI prints a per-service summary (e.g. `GitHub via Produck ✓, OSV
+   via Produck ✓, Exa via Produck ✓, Vercel via Produck ✓, fallbacks: N`);
+   fallback counts vary by run and are labelled, never hidden.
 2. **Creative dynamic discovery.** Each subtask runs a live Produck search.
    Judges can see the query, ranked candidates, and the auth/score reason
    for the chosen route.
@@ -147,7 +154,13 @@ From the kickoff deck:
 - Nebius explanations are optional. Ranking does not depend on the model.
 - Vercel matching needs deployment metadata or an exact project name. A
   custom project name that differs from the repo will be withheld.
-- Rollback is a recommendation. The app never pushes, reverts, or redeploys.
+- Rollback is a recommendation to the suspect's parent commit (ancestry
+  verified, not a tested-healthy deploy). The app never pushes, reverts,
+  or redeploys. Discord posting is a human button press.
+- Use sanitized errors only: error text is sent to Produck/Exa, Hacker
+  News, and Nebius. Remove credentials and personal data before pasting.
+- If some commit-detail reads fail, the verdict is labelled partial
+  evidence and confidence is capped at medium.
 
 ## Licence
 MIT. See [LICENSE](LICENSE).

@@ -128,3 +128,16 @@ test('Vercel matching is exact and account slugs stay out of the summary',()=>{
   assert.equal(matchDeployments({deployments:[{name:'foo',meta:{githubOrg:'other',githubRepo:'foo'}}]},'pintu544/foo').length,0);
   assert.equal(matchDeployments(body,'pintu544/incident-copilot').length,1);
 });
+
+test('partial commit-detail evidence caps confidence and is labelled',()=>{
+  const h=deterministicHypotheses({...ev,partialEvidence:{missing:1,total:6}});
+  assert.equal(h[0].confidence,'medium');
+  assert.match(h[0].detail,/Partial evidence — 5\/6 commit details/);
+});
+
+test('stabilizeVerdict rejects LLM detail naming a foreign rollback SHA',()=>{
+  const llm=[{title:'Suspect commit 9f294fb changed checkout',confidence:'high',kind:'fact',citations:['t4'],detail:'Commit 9f294fb diff before/after; rollback to deadbee1 instead.'}];
+  const ranked=stabilizeVerdict(llm,ev,[{id:'t4',step:'Suspect commit',service:'GitHub commit diffs',status:'ok',detail:'9f294fb diff before: email after: _.get'}]);
+  assert.doesNotMatch(ranked[0].detail,/deadbee1/);
+  assert.match(ranked[0].detail,/7a7e982/);
+});
