@@ -79,6 +79,9 @@ test('discountCode checkout hit from another repo is not a hypothesis',()=>{
   assert.equal(ranked.length,1);
   assert.match(ranked[0].title,/9f294fb/);
   assert.doesNotMatch(ranked.map(h=>h.title+' '+h.detail).join('\n'),/discountCode/);
+  const fragment=filterUpstream([{title:'Email delivery failed during build',url:'https://example.com/email-build'}],{repo:'pintu544/incident-copilot-demo',error:parsed,suspect});
+  assert.equal(fragment.kept.length,0);
+  assert.equal(parseError('TypeError: x\n    at async Checkout.normalizeEmail (src/checkout.js:5:16)').symbols.includes('normalizeEmail'),true);
 });
 
 test('error restatement and CVE-as-cause are not facts; parse-error citation cannot support a fact',()=>{
