@@ -24,7 +24,7 @@ const suspect={
   ]
 };
 const rollback={sha:'7a7e982043e60a2b1e56858271fab128958d68ac',message:'feat: checkout payload shaping with email validation'};
-const error={message:"TypeError: Cannot read properties of undefined (reading 'trim')",files:['src/checkout.js'],packages:[]};
+const error={message:"TypeError: Cannot read properties of undefined (reading 'trim')",files:['src/checkout.js'],packages:[],symbols:['normalizeEmail','trim']};
 const ev={
   suspect,rollback,error,errorFiles:error.files,
   suspectCitations:['t4'],
@@ -60,13 +60,24 @@ test('deterministic verdict names suspect first with diff evidence and rollback,
 });
 
 test('unrelated Exa hits are dropped; repo or stack-file hits are kept',()=>{
-  const {kept,dropped}=filterUpstream([
+  const {kept,related}=filterUpstream([
     {title:"[Bug]: TypeError: Cannot read properties of undefined (reading 'trim')",url:'https://github.com/openclaw/openclaw/issues/66848'},
     {title:'incident-copilot-demo checkout email crash',url:'https://example.com/incident-copilot-demo'},
     {title:'src/checkout.js trim TypeError',url:'https://example.com/checkout'}
   ],{repo:'pintu544/incident-copilot-demo',error,suspect});
-  assert.equal(dropped.length,1);
   assert.equal(kept.length,2);
+  assert.ok(related.some(h=>/openclaw/.test(h.url)));
+});
+
+test('discountCode checkout hit from another repo is not a hypothesis',()=>{
+  const hit={title:'Fix null discountCode crash in POST /checkout and add regression tests',url:'https://github.com/babonet/dockside-checkout-api/issues/6'};
+  const {kept,related}=filterUpstream([hit],{repo:'pintu544/incident-copilot-demo',error,suspect});
+  assert.equal(kept.length,0);
+  assert.equal(related.length,1);
+  const ranked=deterministicHypotheses({...ev,relevantUpstream:kept,error});
+  assert.equal(ranked.length,1);
+  assert.match(ranked[0].title,/9f294fb/);
+  assert.doesNotMatch(ranked.map(h=>h.title+' '+h.detail).join('\n'),/discountCode/);
 });
 
 test('error restatement and CVE-as-cause are not facts; parse-error citation cannot support a fact',()=>{

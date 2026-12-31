@@ -171,6 +171,11 @@ export default function Page(){
               </div>)}
             </div>}
           </article>}
+          {!!data.relatedReading?.length&&<article className="card advisory">
+            <h3>Related reading</h3>
+            <p className="hint">These search hits do not share the failing symbol, file, repo, or dependency, so they are not ranked as causes.</p>
+            <ul className="why">{data.relatedReading.map(r=><li key={(r.url||'')+r.title}>{r.url?<a href={r.url} target="_blank" rel="noreferrer">{r.title}</a>:r.title}</li>)}</ul>
+          </article>}
           {data.rollback&&<article className="card rollback">
             <h3><RotateCcw size={16} aria-hidden/> Rollback recommendation</h3>
             <p>Revert to <a href={data.rollback.url} target="_blank" rel="noreferrer"><code>{data.rollback.sha.slice(0,7)}</code> <ExternalLink size={12} aria-hidden/></a> — {data.rollback.message}</p>

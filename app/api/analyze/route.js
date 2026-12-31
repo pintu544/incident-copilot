@@ -192,7 +192,7 @@ async function analyze(req,body,repo,error){
   const depMap=new Map();
   for(const d of suspect?.deps||[]) depMap.set(d.name,d);
   for(const p of error.packages) if(!depMap.has(p)) depMap.set(p,{name:p,version:null});
-  const vulns=[]; let upstream=[]; let droppedUpstream=[];
+  const vulns=[]; let upstream=[]; let droppedUpstream=[]; let relatedReading=[];
   const osvTask=async()=>{
     if(!depMap.size){step('Vulnerabilities','OSV',direct,'fallback','No changed/named dependency to check — nothing invented.');return}
     await Promise.all([...depMap.values()].slice(0,4).map(async dep=>{
@@ -209,10 +209,11 @@ async function analyze(req,body,repo,error){
   };
   const applyUpstream=(results,citeStep)=>{
     const filtered=filterUpstream(results,{repo,error,suspect});
-    droppedUpstream=filtered.dropped;
+    droppedUpstream=[...droppedUpstream,...filtered.related];
+    relatedReading=[...relatedReading,...filtered.related];
     upstream=filtered.kept;
-    if(filtered.kept.length) step(citeStep,'Exa','Produck execute','ok','Kept '+filtered.kept.length+' relevant hit(s): '+filtered.kept.map(u=>u.title).join(' · ')+(filtered.dropped.length?' · dropped '+filtered.dropped.length+' unrelated hit(s) that did not mention this repo, stack file, or changed package.':''));
-    else if(results.length) step(citeStep,'Exa','Produck execute','ok','Search ran; '+results.length+' hit(s) dropped as unrelated to '+repo+' / '+(error.files.join(', ')||'the stack')+'.');
+    if(filtered.kept.length) step(citeStep,'Exa','Produck execute','ok','Kept '+filtered.kept.length+' relevant hit(s): '+filtered.kept.map(u=>u.title).join(' · ')+(filtered.related.length?' · '+filtered.related.length+' unrelated hit(s) moved to related reading.':''));
+    else if(results.length) step(citeStep,'Exa','Produck execute','ok','Search ran; '+results.length+' hit(s) moved to related reading because they did not share the failing symbol, file, repo, or dependency.');
     else step(citeStep,'Exa','Produck execute','ok','Exa search ran; no results for this error string.');
   };
   const exaTask=async()=>{ if(!hasKey) return;
@@ -228,6 +229,8 @@ async function analyze(req,body,repo,error){
     try{const hn=await j('https://hn.algolia.com/api/v1/search?query='+encodeURIComponent(error.message.slice(0,80))+'&tags=story&hitsPerPage=3');
       const hitsHn=(hn.hits||[]).map(h=>({title:h.title,url:h.url||'https://news.ycombinator.com/item?id='+h.objectID}));
       const filtered=filterUpstream(hitsHn,{repo,error,suspect});
+      relatedReading=[...relatedReading,...filtered.related];
+      droppedUpstream=[...droppedUpstream,...filtered.related];
       step('Upstream check','Hacker News',direct,'ok',hn.nbHits+' HN stories match the error text; '+filtered.kept.length+' kept as relevant.');
       if(!upstream.length) upstream=filtered.kept;
     }catch(e){step('Upstream check','Hacker News',direct,'error',e.message)} };
@@ -273,7 +276,7 @@ async function analyze(req,body,repo,error){
   if(!hypotheses?.length) hypotheses=deterministicHypotheses(ev);
   const summary=serviceSummary(trace,hasKey);
   step('Service summary','Produck execute','Local code','ok',summary);
-  const data={repo,error,suspect:publicSuspect,rollback,commits:publicCommits,vulns,advisories,upstream:relevantUpstream,droppedUpstream,diffEvidence,hypotheses,synthesis,trace,discovery,serviceSummary:summary,
+  const data={repo,error,suspect:publicSuspect,rollback,commits:publicCommits,vulns,advisories,upstream:relevantUpstream,droppedUpstream,relatedReading,diffEvidence,hypotheses,synthesis,trace,discovery,serviceSummary:summary,
     discordConfigured:!!process.env.DISCORD_WEBHOOK_URL,produckConfigured:hasKey,produckAuth,routeAuth};
   data.triageText=buildTriageText(data);
   return Response.json(data);

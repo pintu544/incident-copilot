@@ -21,6 +21,10 @@ test('advisories are rendered separately from ranked causes',()=>{
   assert.match(page,/Security advisories/);
   assert.match(page,/not treated as the cause of this runtime error/);
 });
+test('unrelated search hits can be shown as related reading, not causes',()=>{
+  assert.match(page,/Related reading/);
+  assert.match(page,/relatedReading/);
+});
 test('UI shows discovery candidates and per-service summary',()=>{
   assert.match(page,/Dynamic discovery/);
   assert.match(page,/serviceSummary/);
