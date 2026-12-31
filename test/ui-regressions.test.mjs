@@ -9,3 +9,20 @@ test('empty hypotheses and fallback count are labelled, not hidden',()=>{
  assert.match(page,/No hypothesis met the citation bar/);
  assert.match(page,/labelled fallback\/error/);});
 test('disabled buttons look disabled',()=>{assert.match(css,/button:disabled\{background:#e5e7eb/);});
+test('footer links the GitHub repo and demo video',()=>{
+  assert.match(page,/<a href="https:\/\/github\.com\/pintu544\/incident-copilot"[^>]*>GitHub repo<\/a>/);
+  assert.match(page,/<a href="https:\/\/youtu\.be\/RlB5nsNZrQ8"[^>]*>Demo video<\/a>/);
+});
+test('Produck auth status is shown in the UI',()=>{
+  assert.match(page,/Produck auth:/);
+  assert.match(page,/produckAuth/);
+});
+test('advisories are rendered separately from ranked causes',()=>{
+  assert.match(page,/Security advisories/);
+  assert.match(page,/not treated as the cause of this runtime error/);
+});
+test('UI shows discovery candidates and per-service summary',()=>{
+  assert.match(page,/Dynamic discovery/);
+  assert.match(page,/serviceSummary/);
+  assert.match(page,/ranked candidates/);
+});

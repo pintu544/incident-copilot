@@ -10,8 +10,10 @@ export default function Page(){
   const [fieldErr,setFieldErr]=useState({}); const [copied,setCopied]=useState(false);
   const [discord,setDiscord]=useState(''); const [posting,setPosting]=useState(false);
   const [elapsed,setElapsed]=useState(0); const abortRef=useRef(null); const verdictRef=useRef(null);
+  const [auth,setAuth]=useState({produckConfigured:null,produckAuth:'checking'});
   useEffect(()=>{if(!busy)return;setElapsed(0);const t=setInterval(()=>setElapsed(s=>s+1),1000);return()=>clearInterval(t)},[busy]);
   useEffect(()=>{if(data)verdictRef.current?.focus({preventScroll:false})},[data]);
+  useEffect(()=>{fetch('/api/analyze').then(r=>r.json()).then(j=>setAuth({produckConfigured:!!j.produckConfigured,produckAuth:j.produckAuth||(j.produckConfigured?'configured':'missing')})).catch(()=>setAuth({produckConfigured:false,produckAuth:'unknown'}))},[]);
   function validate(r,e){
     const f={};
     if(!/^[\w.-]+\/[\w.-]+$/.test(r.trim())&&!/github\.com[/:][\w.-]+\/[\w.-]+/.test(r.trim()))f.repo='Enter a GitHub repo as owner/repo.';
@@ -54,6 +56,9 @@ export default function Page(){
         <div><h1>Incident Copilot</h1><p>Root cause &amp; rollback, with evidence.</p></div></div>
       <div className="topchips" aria-label="How this agent works">
         <span className="chip live"><CircleDot size={13} aria-hidden/> Produck search / execute</span>
+        <span className={'chip '+(auth.produckAuth==='configured'?'live':'warn')} title="Produck authentication status">
+          {auth.produckAuth==='configured'?'Produck auth: key configured':auth.produckAuth==='checking'?'Produck auth: checking…':auth.produckAuth==='unknown'?'Produck auth: status unavailable':'Produck auth: key missing — labelled fallbacks'}
+        </span>
         <span className="chip"><ShieldAlert size={13} aria-hidden/> Human approves — nothing auto-executes</span>
       </div>
     </header>
@@ -126,9 +131,10 @@ export default function Page(){
         {data&&<div ref={verdictRef} tabIndex={-1} className="verdict">
           <div className="verdict-head">
             <h2 id="verdict-h">Verdict</h2>
-            <span className="via">{data.repo} · {okCount}/{data.trace.length} trace steps OK{fbCount?` · ${fbCount} labelled fallback/error`:''} · {data.synthesis}</span>
+            <span className="via">{data.repo} · Produck auth: {data.produckAuth||auth.produckAuth} · {okCount}/{data.trace.length} trace steps OK{fbCount?` · ${fbCount} labelled fallback/error`:''} · {data.synthesis}</span>
           </div>
           {top&&<p className="verdict-top">{top.title}</p>}
+          {data.serviceSummary&&<p className="service-summary" aria-label="Per-service execution summary">{data.serviceSummary}</p>}
           <p className="pending"><ShieldAlert size={15} aria-hidden/> Pending decision: {data.rollback
             ? <>approve rollback to suspect's parent <code>{data.rollback.sha.slice(0,7)}</code>{', or keep investigating.'}</>
             : 'no rollback recommended on this evidence — keep investigating.'}</p>
@@ -146,10 +152,24 @@ export default function Page(){
             <h4>{h.title}</h4>{h.detail&&<p>{h.detail}</p>}
           </article>)}
 
+          {!!data.advisories?.length&&<article className="card advisory">
+            <h3><ShieldAlert size={16} aria-hidden/> Security advisories</h3>
+            <p className="hint">These notes are separate from the root-cause ranking. A CVE in a changed dependency is not treated as the cause of this runtime error.</p>
+            <ul className="why">{data.advisories.map(a=><li key={a.title}>{a.title}{a.detail?': '+a.detail:''}{a.citations?.length?' (cites '+a.citations.join(', ')+')':''}</li>)}</ul>
+          </article>}
+
           {data.suspect&&<article className="card suspect">
             <h3><GitCommitHorizontal size={16} aria-hidden/> Suspect commit</h3>
             <p><a href={data.suspect.url} target="_blank" rel="noreferrer"><code>{data.suspect.sha.slice(0,7)}</code> <ExternalLink size={12} aria-hidden/></a> {data.suspect.message}</p>
             {data.suspect.why.length?<ul className="why">{data.suspect.why.map(w=><li key={w}>{w}</li>)}</ul>:<p className="hint">Flagged on timing/file overlap only - no stronger reason recorded.</p>}
+            {!!(data.diffEvidence||data.suspect.diffEvidence)?.length&&<div className="diff">
+              <p className="hint">Diff evidence from the suspect commit:</p>
+              {(data.diffEvidence||data.suspect.diffEvidence).map(s=><div key={s.file} className="diff-file">
+                <b>{s.file}</b>
+                {s.before?.length?<pre className="diff-before">{s.before.map(l=>'− '+(l.length>180?l.slice(0,177)+'...':l)).join('\n')}</pre>:null}
+                {s.after?.length?<pre className="diff-after">{s.after.map(l=>'+ '+(l.length>180?l.slice(0,177)+'...':l)).join('\n')}</pre>:null}
+              </div>)}
+            </div>}
           </article>}
           {data.rollback&&<article className="card rollback">
             <h3><RotateCcw size={16} aria-hidden/> Rollback recommendation</h3>
@@ -171,6 +191,19 @@ export default function Page(){
       </section>
     </div>
 
+    {data&&!!data.discovery?.length&&<section className="panel discovery-panel" aria-labelledby="discovery-h">
+      <div className="verdict-head"><h2 id="discovery-h"><Search size={16} aria-hidden/> Dynamic discovery</h2>
+        <span className="via">Each Produck search query, the ranked candidates it returned, and why one route was chosen.</span></div>
+      <ol className="discovery">{data.discovery.map(d=><li key={d.task}>
+        <p><b>{d.task}</b> · query <code>{d.query}</code>{d.provider?' · provider '+d.provider:''}</p>
+        {!!d.providers?.length&&<p className="hint">Provider ranking: {d.providers.map(p=>(p.provider||'?')+(p.auth_status?' ['+p.auth_status+']':'')).join(' · ')}</p>}
+        <ol className="cands">{(d.candidates||[]).map((c,i)=><li key={(c.routeId||c.path||i)+'-'+i}>
+          #{i+1} <code>{c.routeId||c.path||'candidate'}</code> {c.method||''} {c.path||''} {c.auth_status?'['+c.auth_status+']':''} {c.score!=null?'score '+c.score:''}
+        </li>)}</ol>
+        <p className="hint">{d.reason||'No candidate chosen.'}</p>
+      </li>)}</ol>
+    </section>}
+
     {data&&<section className="panel trace-panel" aria-labelledby="trace-h">
       <div className="verdict-head"><h2 id="trace-h"><Search size={16} aria-hidden/> Agent trace</h2>
         <span className="via">Produck search discovers each route, execute runs it. Fallbacks and provider quirks stay visible.</span></div>
@@ -183,6 +216,15 @@ export default function Page(){
           <p>{t.detail}</p>
         </div></li>)}</ol>
     </section>}
-    <footer>Built for Quackathon · Produck search/execute · GitHub · OSV · Exa · Hacker News · Nebius · fallbacks always labelled</footer>
+    <footer>
+      Built for Quackathon · Produck search/execute · GitHub · OSV · Exa · Hacker News · Nebius · fallbacks always labelled
+      <span className="footer-links">
+        <a href="https://github.com/pintu544/incident-copilot" target="_blank" rel="noreferrer">GitHub repo</a>
+        {' · '}
+        <a href="https://youtu.be/RlB5nsNZrQ8" target="_blank" rel="noreferrer">Demo video</a>
+        {' · '}
+        <a href="https://incidentscopilot.xyz">Live site</a>
+      </span>
+    </footer>
   </main>;
 }

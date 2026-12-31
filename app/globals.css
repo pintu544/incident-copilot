@@ -28,6 +28,7 @@ h1{margin:0;font-size:clamp(24px,3.4vw,32px);letter-spacing:-.025em;line-height:
 .chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;letter-spacing:.02em;
   padding:5px 10px;border-radius:999px;border:1px solid var(--line2);color:var(--muted);white-space:nowrap}
 .chip.live{color:#a7f3d0;border-color:#065f46;background:#022c22}
+.chip.warn{color:#fde68a;border-color:#713f12;background:#2a1c05}
 
 /* Intro */
 .intro{padding:26px 0 6px}
@@ -111,6 +112,12 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .verdict-head h2{margin:0}
 .via{color:var(--faint);font-size:12.5px}
 .verdict-top{font-size:clamp(19px,2.4vw,23px);font-weight:700;line-height:1.35;color:#fff;margin:14px 0 0;text-wrap:balance}
+.service-summary{margin:12px 0 0;padding:10px 12px;border-radius:10px;border:1px solid #065f46;background:#022c22;color:#a7f3d0;font-size:13.5px;line-height:1.5}
+.discovery-panel{margin-top:18px}
+.discovery{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:12px}
+.discovery>li{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.discovery>li>p:not(.hint){margin:0;color:var(--muted)}
+.cands{margin:8px 0 0;padding-left:18px;color:var(--muted);font-size:13.5px;line-height:1.55}
 .pending{display:flex;gap:8px;align-items:flex-start;margin:14px 0 0;padding:12px 14px;border-radius:11px;
   background:#2a1c05;border:1px solid #713f12;color:#fde68a;font-size:14.5px;line-height:1.5}
 .pending svg{flex:none;margin-top:2px;color:var(--amber)}
@@ -139,7 +146,15 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .card h3{font-size:15.5px;color:#fff;display:flex;gap:8px;align-items:center}
 .card p{color:var(--muted);line-height:1.55;margin:8px 0 0;overflow-wrap:anywhere}
 .card.rollback{border-color:#7f1d1d;background:#1d0f12}
+.card.advisory{border-color:#1e3a8a;background:#0f172a}
 .why{margin:8px 0 0;padding-left:19px;color:var(--muted);font-size:14px;line-height:1.6}
+.diff{margin-top:12px}
+.diff-file{margin-top:8px}
+.diff-file b{color:#fff;font-size:13px}
+.diff-before,.diff-after{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0;padding:8px 10px;border-radius:8px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.5}
+.diff-before{background:#2a0d0d;color:#fecaca;border:1px solid #7f1d1d}
+.diff-after{background:#022c22;color:#a7f3d0;border:1px solid #065f46}
 .triage{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--line);
   border-radius:12px;padding:15px;font-size:13px;line-height:1.6;margin:0;
   font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;max-height:340px;overflow:auto}
@@ -163,6 +178,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .chip.status.error{color:#fecaca;border-color:#7f1d1d}
 
 footer{color:var(--faint);font-size:13px;margin-top:24px;text-align:center;line-height:1.6}
+.footer-links{display:block;margin-top:6px}
 @media(max-width:560px){
   main{padding:0 14px 36px}.panel{padding:18px 16px}
   .actions button{flex:1 1 auto}.topchips{display:none}
