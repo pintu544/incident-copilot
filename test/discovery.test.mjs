@@ -15,7 +15,7 @@ test('rankCandidates prefers ready auth and task path over connect_required',()=
   assert.match(formatDiscoveryDetail('list commits','github',ranked,choice),/Search query "list commits"/);
 });
 
-test('4xx quirk rewrite fixes query/params or ref/sha and 404 is not treated as a param quirk retry trigger by status helper',()=>{
+test('4xx quirk rewrite fixes query/params or ref/sha',()=>{
   assert.equal(isClientErrorStatus(400),true);
   assert.equal(isClientErrorStatus(404),true);
   assert.equal(isClientErrorStatus(504),false);
@@ -39,4 +39,27 @@ test('service summary reports Produck successes and fallback count',()=>{
   assert.match(s,/Exa via Produck ✓/);
   assert.match(s,/Vercel via Produck ✓/);
   assert.match(s,/fallbacks: 0/);
+  const mixed=serviceSummary([
+    {service:'GitHub',step:'Recent commits',via:'Produck execute',status:'ok',detail:'3 commits'},
+    {service:'OSV',step:'Vulnerabilities',via:'Direct public API (labelled fallback)',status:'fallback',detail:'fallback'},
+    {service:'Exa',step:'Upstream check',via:'Produck execute',status:'fallback',detail:'No usable Exa route was discovered — Exa not run.'}
+  ],true);
+  assert.match(mixed,/OSV unavailable|OSV labelled fallback/);
+  assert.match(mixed,/Exa unavailable/);
+  assert.match(mixed,/Vercel not run/);
+  assert.match(mixed,/fallbacks: 2/);
+});
+
+test('chooseCandidate rejects a ready wrong-path route',()=>{
+  const ranked=rankCandidates([
+    {routeId:'wrong',path:'/repos/{owner}/{repo}',auth_status:'ready',score:99,method:'GET'},
+    {routeId:'right',path:'/repos/{owner}/{repo}/commits',auth_status:'ready',score:10,method:'GET'}
+  ],{path:'/repos/{owner}/{repo}/commits',method:'GET'});
+  assert.equal(chooseCandidate(ranked,{path:'/repos/{owner}/{repo}/commits',method:'GET'}).chosen.routeId,'right');
+});
+
+test('rankCandidates ignores null search entries',()=>{
+  const ranked=rankCandidates([null,{routeId:'ok',path:'/v1/query',auth_status:'public',method:'POST'}],{path:'/v1/query',method:'POST'});
+  assert.equal(ranked.length,1);
+  assert.equal(ranked[0].routeId,'ok');
 });

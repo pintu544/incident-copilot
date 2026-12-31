@@ -10,8 +10,8 @@ test('empty hypotheses and fallback count are labelled, not hidden',()=>{
  assert.match(page,/labelled fallback\/error/);});
 test('disabled buttons look disabled',()=>{assert.match(css,/button:disabled\{background:#e5e7eb/);});
 test('footer links the GitHub repo and demo video',()=>{
-  assert.match(page,/https:\/\/github\.com\/pintu544\/incident-copilot/);
-  assert.match(page,/https:\/\/youtu\.be\/RlB5nsNZrQ8/);
+  assert.match(page,/<a href="https:\/\/github\.com\/pintu544\/incident-copilot"[^>]*>GitHub repo<\/a>/);
+  assert.match(page,/<a href="https:\/\/youtu\.be\/RlB5nsNZrQ8"[^>]*>Demo video<\/a>/);
 });
 test('Produck auth status is shown in the UI',()=>{
   assert.match(page,/Produck auth:/);

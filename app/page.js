@@ -57,7 +57,7 @@ export default function Page(){
       <div className="topchips" aria-label="How this agent works">
         <span className="chip live"><CircleDot size={13} aria-hidden/> Produck search / execute</span>
         <span className={'chip '+(auth.produckAuth==='configured'?'live':'warn')} title="Produck authentication status">
-          {auth.produckAuth==='configured'?'Produck auth: key configured':auth.produckAuth==='checking'?'Produck auth: checking…':'Produck auth: key missing — labelled fallbacks'}
+          {auth.produckAuth==='configured'?'Produck auth: key configured':auth.produckAuth==='checking'?'Produck auth: checking…':auth.produckAuth==='unknown'?'Produck auth: status unavailable':'Produck auth: key missing — labelled fallbacks'}
         </span>
         <span className="chip"><ShieldAlert size={13} aria-hidden/> Human approves — nothing auto-executes</span>
       </div>

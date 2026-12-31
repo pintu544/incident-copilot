@@ -42,7 +42,8 @@ flowchart TD
    was chosen (auth readiness, search score, path fit). Route IDs come
    from that search, not a hardcoded ID table. `connect_required`
    candidates are rejected in the trace.
-3. Produck `execute` runs the discovered routeIds. On a 4xx, the agent
+3. Produck `execute` runs the discovered routeIds. For eligible
+   parameter-related 4xx responses (not 401, 403, 404, or 429), the agent
    reads the error and `GET /api/v1/routes/:routeId` schema/quirks, fixes
    the parameters, and retries once. The trace records `fixed and retried`.
    5xx and timeouts retry with backoff, then a labelled direct fallback
@@ -53,7 +54,8 @@ flowchart TD
    may explain that ranking (`temperature: 0`); citation checks still apply.
    Security advisories are a separate note, not a runtime cause. Search hits
    that do not mention the repo, stack file, or changed package are dropped.
-6. A claim is a `fact` only when the cited trace step contains that evidence.
+6. A claim is a `fact` only when it cites an OK suspect-commit or commit-diff
+   step whose detail includes the supporting commit or diff evidence.
 7. Triage card: copy-ready, or posted to Discord when `DISCORD_WEBHOOK_URL`
    is set.
 
@@ -114,9 +116,10 @@ Optional `GITHUB_TOKEN` authenticates only that labelled GitHub fallback
    and repo, shows the suspect commit, before/after diff evidence, rollback
    parent, advisories, and a copy-ready triage card. The seeded demo is the
    shortest path through that flow.
-2. **Multi-service workflows on Produck.** Each analysis searches Produck,
-   then executes the discovered GitHub, OSV, Exa, and Vercel routeIds. The
-   trace names the selected route and auth status.
+2. **Multi-service workflows on Produck.** When a Produck key and usable
+   routes are available, each analysis searches Produck, then executes the
+   discovered GitHub, OSV, Exa, and Vercel routeIds. The trace names the
+   selected route and auth status. Without a key, labelled direct fallbacks run.
 3. **Reliability.** Retries, labelled fallbacks, friendly missing-repo errors,
    exact Vercel matching, citation checks, the 4xx quirk loop, and a visible
    Produck auth state are part of the demo path and covered by tests.

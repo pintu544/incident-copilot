@@ -8,6 +8,24 @@ test('github 404 and private repos get a friendly error, not a raw host status',
   assert.doesNotMatch(missing.error,/api\.github\.com 404/);
   const limited=githubReadError('pintu544/incident-copilot-demo',Object.assign(new Error('api.github.com 403'),{status:403}));
   assert.match(limited.error,/rate limit or access denied/);
+  const throttled=githubReadError('pintu544/incident-copilot-demo',Object.assign(new Error('api.github.com 429'),{status:429}));
+  assert.equal(throttled.status,429);
+});
+
+test('fetchJsonWithRetry rejects a successful response with invalid JSON',async()=>{
+  const orig=globalThis.fetch;
+  globalThis.fetch=async()=>({ok:true,status:200,json:async()=>{throw new Error('bad json')}});
+  try{
+    await assert.rejects(()=>fetchJsonWithRetry('https://api.github.com/repos/x/y/commits',{},{retries:0,backoffMs:1}),/invalid JSON/);
+  } finally { globalThis.fetch=orig; }
+});
+
+test('fetchJsonWithRetry keeps status when an error body is null',async()=>{
+  const orig=globalThis.fetch;
+  globalThis.fetch=async()=>({ok:false,status:404,json:async()=>null});
+  try{
+    await assert.rejects(()=>fetchJsonWithRetry('https://api.github.com/repos/x/y/commits',{},{retries:0,backoffMs:1}),/404/);
+  } finally { globalThis.fetch=orig; }
 });
 
 test('retryable statuses include 5xx and 429',()=>{

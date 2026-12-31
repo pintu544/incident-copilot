@@ -76,7 +76,7 @@ test('error restatement and CVE-as-cause are not facts; parse-error citation can
   assert.equal(factSupported({kind:'fact',citations:['t4'],title:'suspect'},trace),true);
   const clean=sanitizeLlmHypotheses([
     {title:'The error occurs because trim was called on undefined',confidence:'high',kind:'fact',citations:['t1'],detail:error.message},
-    {title:'lodash@4.17.20 has known vulnerabilities that could affect runtime behavior',confidence:'medium',kind:'hypothesis',citations:['t8'],detail:'GHSA'},
+    {title:'lodash@4.17.20 has known vulnerabilities that could affect runtime behavior',confidence:'medium',kind:'fact',citations:['t8'],detail:'GHSA'},
     {title:'Suspect commit 9f294fb changed checkout',confidence:'high',kind:'fact',citations:['t4'],detail:'before guarded email, after _.get'}
   ],ev,trace);
   assert.equal(clean.length,1);
@@ -109,5 +109,7 @@ test('Vercel matching is exact and account slugs stay out of the summary',()=>{
   assert.match(summary,/incident-copilot-demo/);
   assert.doesNotMatch(summary,/8709793486jio|projects\.vercel\.app|incident-copilot ·/);
   assert.equal(publicVercelUrl('incident-copilot-cfwdiw7rs-8709793486jio-5691s-projects.vercel.app'),'');
+  assert.equal(publicVercelUrl('foo-git-main-acme.vercel.app'),'');
+  assert.equal(matchDeployments({deployments:[{name:'foo',meta:{githubOrg:'other',githubRepo:'foo'}}]},'pintu544/foo').length,0);
   assert.equal(matchDeployments(body,'pintu544/incident-copilot').length,1);
 });

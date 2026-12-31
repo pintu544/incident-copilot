@@ -12,7 +12,7 @@ test('triage text',()=>{const t=buildTriageText({repo:'a/b',error:{message:'boom
 test('depsFromPatch single-line package.json',()=>{assert.deepEqual(depsFromPatch('+{"name":"x","version":"1.1.0","dependencies":{"lodash":"4.17.20"}}'),[{name:'lodash',version:'4.17.20'}])});
 import {buildGithubCommitsCode,buildVercelDeploymentsCode,summarizeVercelDeployments,extractCommits} from '../lib/produck.mjs';
 test('produck builders use query param',()=>{assert.match(buildGithubCommitsCode('a/b','r1'),/query:\{per_page:10\}/);assert.match(buildVercelDeploymentsCode('r1'),/query:\{limit:20\}/)});
-test('summarizeVercelDeployments',()=>{assert.equal(summarizeVercelDeployments({deployments:[{name:'app',state:'READY',url:'app.vercel.app'}]}),'app · READY · https://app.vercel.app');assert.equal(summarizeVercelDeployments({deployments:[]}),null)});
+test('summarizeVercelDeployments',()=>{assert.equal(summarizeVercelDeployments({deployments:[{name:'app',state:'READY',url:'app.vercel.app'}]}),'app · READY');assert.equal(summarizeVercelDeployments({deployments:[]}),null)});
 test('extractCommits handles Produck wrapper',()=>{assert.equal(extractCommits([{sha:'a'}]).length,1);assert.equal(extractCommits({commits:[{sha:'b'}]})[0].sha,'b');assert.equal(extractCommits({}),null)});
 import {buildGithubCommitDetailCode,matchDeployments} from '../lib/produck.mjs';
 test('discovered routeId drives execute, no inner search',()=>{const c=buildGithubCommitsCode('a/b','route-123');assert.match(c,/route_id:"route-123"/);assert.doesNotMatch(c,/produck\.search/);assert.equal(buildGithubCommitsCode('a/b'),null)});

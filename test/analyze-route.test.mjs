@@ -17,6 +17,18 @@ test('GET reports Produck auth status without leaking a key',async()=>{
   if(prev) process.env.PRODUCK_API_KEY=prev;
 });
 
+test('GET with a configured key reports configured and never echoes the key',async()=>{
+  const prev=process.env.PRODUCK_API_KEY;
+  process.env.PRODUCK_API_KEY='sentinel-produck-key-do-not-leak';
+  const {GET}=await import('../app/api/analyze/route.js');
+  const res=await GET();
+  const body=await res.json();
+  assert.equal(body.produckConfigured,true);
+  assert.equal(body.produckAuth,'configured');
+  assert.equal(JSON.stringify(body).includes('sentinel-produck-key-do-not-leak'),false);
+  if(prev) process.env.PRODUCK_API_KEY=prev; else delete process.env.PRODUCK_API_KEY;
+});
+
 test('missing repo returns a friendly 404 instead of raw api.github.com 404',async()=>{
   const prevP=process.env.PRODUCK_API_KEY; const prevN=process.env.NEBIUS_API_KEY;
   delete process.env.PRODUCK_API_KEY; delete process.env.NEBIUS_API_KEY;
