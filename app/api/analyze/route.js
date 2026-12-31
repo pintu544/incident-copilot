@@ -207,13 +207,20 @@ async function analyze(req,body,repo,error){
       }catch(e){step('Vulnerabilities','OSV',via,'error',note+e.message)}
     }));
   };
+  const mergeRelated=(items)=>{
+    const seen=new Set(relatedReading.map(r=>(r.url||'')+'|'+(r.title||'')));
+    for(const item of items||[]){
+      const key=(item.url||'')+'|'+(item.title||'');
+      if(seen.has(key)) continue;
+      seen.add(key); relatedReading.push(item); droppedUpstream.push(item);
+    }
+  };
   const applyUpstream=(results,citeStep)=>{
     const filtered=filterUpstream(results,{repo,error,suspect});
-    droppedUpstream=[...droppedUpstream,...filtered.related];
-    relatedReading=[...relatedReading,...filtered.related];
+    mergeRelated(filtered.related);
     upstream=filtered.kept;
-    if(filtered.kept.length) step(citeStep,'Exa','Produck execute','ok','Kept '+filtered.kept.length+' relevant hit(s): '+filtered.kept.map(u=>u.title).join(' · ')+(filtered.related.length?' · '+filtered.related.length+' unrelated hit(s) moved to related reading.':''));
-    else if(results.length) step(citeStep,'Exa','Produck execute','ok','Search ran; '+results.length+' hit(s) moved to related reading because they did not share the failing symbol, file, repo, or dependency.');
+    if(filtered.kept.length) step(citeStep,'Exa','Produck execute','ok','Kept '+filtered.kept.length+' relevant hit(s): '+filtered.kept.map(u=>u.title).join(' · ')+(filtered.related.length?' · '+filtered.related.length+' hit(s) moved to related reading.':''));
+    else if(results.length) step(citeStep,'Exa','Produck execute','ok','Search ran; '+results.length+' hit(s) moved to related reading because they lacked a strong match for the repo, failing file, stack symbol, or dependency.');
     else step(citeStep,'Exa','Produck execute','ok','Exa search ran; no results for this error string.');
   };
   const exaTask=async()=>{ if(!hasKey) return;
@@ -229,8 +236,7 @@ async function analyze(req,body,repo,error){
     try{const hn=await j('https://hn.algolia.com/api/v1/search?query='+encodeURIComponent(error.message.slice(0,80))+'&tags=story&hitsPerPage=3');
       const hitsHn=(hn.hits||[]).map(h=>({title:h.title,url:h.url||'https://news.ycombinator.com/item?id='+h.objectID}));
       const filtered=filterUpstream(hitsHn,{repo,error,suspect});
-      relatedReading=[...relatedReading,...filtered.related];
-      droppedUpstream=[...droppedUpstream,...filtered.related];
+      mergeRelated(filtered.related);
       step('Upstream check','Hacker News',direct,'ok',hn.nbHits+' HN stories match the error text; '+filtered.kept.length+' kept as relevant.');
       if(!upstream.length) upstream=filtered.kept;
     }catch(e){step('Upstream check','Hacker News',direct,'error',e.message)} };

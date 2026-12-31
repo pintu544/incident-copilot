@@ -173,7 +173,7 @@ export default function Page(){
           </article>}
           {!!data.relatedReading?.length&&<article className="card advisory">
             <h3>Related reading</h3>
-            <p className="hint">These search hits do not share the failing symbol, file, repo, or dependency, so they are not ranked as causes.</p>
+            <p className="hint">These search hits do not meet the stronger relevance bar, so they are not ranked as causes.</p>
             <ul className="why">{data.relatedReading.map(r=><li key={(r.url||'')+r.title}>{r.url?<a href={r.url} target="_blank" rel="noreferrer">{r.title}</a>:r.title}</li>)}</ul>
           </article>}
           {data.rollback&&<article className="card rollback">
