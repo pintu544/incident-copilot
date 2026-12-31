@@ -171,3 +171,7 @@ footer{color:var(--faint);font-size:13px;margin-top:24px;text-align:center;line-
   *,*::before,*::after{animation:none!important;transition:none!important}
   html{scroll-behavior:auto}
 }
+
+/* 31 Dec: disabled actions must look disabled, not just faded */
+button:disabled{background:#e5e7eb;border-color:#d1d5db;color:#6b7280;opacity:1;cursor:not-allowed}
+.primary:disabled{background:#9ca3af;border-color:#9ca3af;color:#f9fafb}

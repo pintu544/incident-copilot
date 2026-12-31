@@ -29,8 +29,20 @@ are labelled, never faked; the demo incident is seeded and labelled.
 Pre-warm: run once ~1 min before recording. Do not claim open-ended discovery
 beyond what the trace shows.
 
+## X post (Best X post prize — Pintu posts, copy-paste)
+Built Incident Copilot for @tryproduck Quackathon: paste a production error,
+Produck search picks the best route per subtask, execute runs it — GitHub
+commits, OSV, Exa, Vercel — and every root-cause claim must cite the trace.
+Rollback = suspect's verified parent, human approves. Live:
+https://incidentscopilot.xyz #Quackathon
+(@tryproduck handle verified 31 Dec via Produck's X profile mirrors.)
+
 ## Checklist
 - [ ] Record own-voice demo <3 min, upload, check audio plays
 - [ ] Screenshot verdict + trace for thumbnail/gallery
-- [ ] Confirm submission route/form on organizer page before filing
+- [x] Submission route confirmed 31 Dec: submit on the portal
+      https://hack.produck.dev/quack/ (signed in GitHub pintu544). Kickoff
+      deck confirms 48h, close 1 Jan 2027 20:00 IST, results 4 Jan; the
+      public portal page still shows stale 24h text — deck wins, but check
+      the signed-in countdown/form fields in browser before filing.
 - [ ] File only on Pintu go; test every filed link after

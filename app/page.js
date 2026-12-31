@@ -6,7 +6,7 @@ const STEPS=['Parsing the error','Discovering services via Produck search','Read
 const CONF={high:90,medium:55,low:25};
 export default function Page(){
   const [repo,setRepo]=useState(''); const [error,setError]=useState('');
-  const [busy,setBusy]=useState(false); const [data,setData]=useState(null); const [err,setErr]=useState('');
+  const [busy,setBusy]=useState(false); const [data,setData]=useState(null); const [err,setErr]=useState(''); const [errTitle,setErrTitle]=useState('Triage failed.');
   const [fieldErr,setFieldErr]=useState({}); const [copied,setCopied]=useState(false);
   const [discord,setDiscord]=useState(''); const [posting,setPosting]=useState(false);
   const [elapsed,setElapsed]=useState(0); const abortRef=useRef(null); const verdictRef=useRef(null);
@@ -22,9 +22,15 @@ export default function Page(){
     if(!validate(r,e))return;
     setBusy(true);setErr('');setData(null);setDiscord('');setCopied(false);
     const ctl=new AbortController(); abortRef.current=ctl;
+    let timedOut=false;
+    const timer=setTimeout(()=>{timedOut=true;ctl.abort()},120000);
     try{const res=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo:r,error:e}),signal:ctl.signal});
       const j=await res.json(); if(!res.ok)throw new Error(j.error||'Analysis failed. Try again.'); setData(j);
-    }catch(x){if(x.name!=='AbortError')setErr(x.message)} finally{setBusy(false)}
+    }catch(x){
+      if(timedOut){setErrTitle('Triage timed out.');setErr('No verdict after 2 minutes. The providers may be slow - retry, or run the seeded demo.')}
+      else if(x.name==='AbortError'){setErrTitle('Triage canceled.');setErr('No verdict was produced and nothing was changed. Run again when ready.')}
+      else{setErrTitle('Triage failed.');setErr(x.message)}
+    } finally{clearTimeout(timer);setBusy(false)}
   }
   async function postDiscord(){
     setPosting(true);setDiscord('Posting to Discord…');
@@ -39,6 +45,7 @@ export default function Page(){
   const statusIcon=s=>s==='ok'?<CheckCircle2 size={17} className="ok" aria-hidden/>:s==='error'?<XCircle size={17} className="bad" aria-hidden/>:<AlertTriangle size={17} className="warn" aria-hidden/>;
   const statusLabel=s=>s==='ok'?'OK':s==='error'?'Error':'Fallback';
   const okCount=data?data.trace.filter(t=>t.status==='ok').length:0;
+  const fbCount=data?data.trace.filter(t=>t.status!=='ok').length:0;
   const top=data?.hypotheses?.[0];
   return <main>
     <a className="skip" href="#triage-form">Skip to triage form</a>
@@ -93,7 +100,7 @@ export default function Page(){
           </div>
         </form>
         <p className="hint">Demo repo is Pintu&apos;s own, with a seeded, labelled bad commit. No simulator, no fake telemetry — every step is a real API call or a labelled fallback.</p>
-        {err&&<div className="banner" role="alert"><XCircle size={17} aria-hidden/><div><b>Triage failed.</b><p>{err}</p>
+        {err&&<div className="banner" role="alert"><XCircle size={17} aria-hidden/><div><b>{errTitle}</b><p>{err}</p>
           <button type="button" onClick={()=>run(repo,error)}>Retry</button></div></div>}
         {busy&&<div className="loader" aria-live="polite">
           <p className="loader-head"><Loader2 size={15} className="spin" aria-hidden/> Agent working — {elapsed}s. Real API calls, usually under a minute.</p>
@@ -119,7 +126,7 @@ export default function Page(){
         {data&&<div ref={verdictRef} tabIndex={-1} className="verdict">
           <div className="verdict-head">
             <h2 id="verdict-h">Verdict</h2>
-            <span className="via">{data.repo} · {okCount}/{data.trace.length} trace steps OK · {data.synthesis}</span>
+            <span className="via">{data.repo} · {okCount}/{data.trace.length} trace steps OK{fbCount?` · ${fbCount} labelled fallback/error`:''} · {data.synthesis}</span>
           </div>
           {top&&<p className="verdict-top">{top.title}</p>}
           <p className="pending"><ShieldAlert size={15} aria-hidden/> Pending decision: {data.rollback
@@ -127,6 +134,7 @@ export default function Page(){
             : 'no rollback recommended on this evidence — keep investigating.'}</p>
 
           <h3 className="section-h">Ranked root-cause hypotheses</h3>
+          {!data.hypotheses.length&&<p className="hint">No hypothesis met the citation bar on this evidence. That is an honest empty result, not a clean bill of health - check the trace below and keep investigating.</p>}
           {data.hypotheses.map((h,i)=><article key={i} className="hyp">
             <div className="row hyp-meta">
               <span className="rank" aria-label={'Rank '+(i+1)}>#{i+1}</span>
@@ -141,7 +149,7 @@ export default function Page(){
           {data.suspect&&<article className="card suspect">
             <h3><GitCommitHorizontal size={16} aria-hidden/> Suspect commit</h3>
             <p><a href={data.suspect.url} target="_blank" rel="noreferrer"><code>{data.suspect.sha.slice(0,7)}</code> <ExternalLink size={12} aria-hidden/></a> {data.suspect.message}</p>
-            <ul className="why">{data.suspect.why.map(w=><li key={w}>{w}</li>)}</ul>
+            {data.suspect.why.length?<ul className="why">{data.suspect.why.map(w=><li key={w}>{w}</li>)}</ul>:<p className="hint">Flagged on timing/file overlap only - no stronger reason recorded.</p>}
           </article>}
           {data.rollback&&<article className="card rollback">
             <h3><RotateCcw size={16} aria-hidden/> Rollback recommendation</h3>
@@ -153,7 +161,7 @@ export default function Page(){
           <pre className="triage" tabIndex={0} aria-label="Copy-ready triage card">{data.triageText}</pre>
           <div className="row actions">
             <button type="button" onClick={copyCard}>{copied?<Check size={15} aria-hidden/>:<Copy size={15} aria-hidden/>} {copied?'Copied':'Copy triage card'}</button>
-            <button type="button" onClick={postDiscord} disabled={posting||!data.discordConfigured}>
+            <button type="button" onClick={postDiscord} disabled={posting||!data.discordConfigured} title={data.discordConfigured?'Post the triage card to Discord':'Discord webhook is not configured on the server'}>
               {posting?<Loader2 size={15} className="spin" aria-hidden/>:<Send size={15} aria-hidden/>} Post to Discord</button>
           </div>
           <p className="hint" aria-live="polite">{discord||(!data.discordConfigured
