@@ -1,5 +1,5 @@
 import {parseRepo,parseError,depsFromPatch,pickSuspect,deterministicHypotheses,validateHypotheses,buildTriageText} from '../../../lib/incident.mjs';
-import {buildExaExecuteCode,buildOsvExecuteCode,buildGithubCommitsCode,buildVercelDeploymentsCode,executeBody,summarizeVercelDeployments} from '../../../lib/produck.mjs';
+import {buildExaExecuteCode,buildOsvExecuteCode,buildGithubCommitsCode,buildVercelDeploymentsCode,executeBody,extractCommits,summarizeVercelDeployments} from '../../../lib/produck.mjs';
 export const runtime='nodejs'; export const maxDuration=60;
 const H={'User-Agent':'IncidentCopilot-Quackathon','Accept':'application/json'};
 const hits=new Map();
@@ -35,10 +35,10 @@ export async function POST(req){
   // GitHub commits: try Produck execute, surface quirk, fall back direct.
   let commits=[];
   if(hasKey){
-    try{const ex=await produck('/api/v1/execute',{code:buildGithubCommitsCode(repo)});const b=executeBody(ex);
-      if(Array.isArray(b)){commits=b;step('Recent commits','GitHub','Produck execute','ok',b.length+' commits via Produck execute.');}
-      else step('Recent commits','GitHub','Produck execute','fallback','Quirk: Produck execute returned '+(ex?.result?.status||ex?.error||'no result')+' (route auth_status connect_required in Produck Connections) → retry via direct GitHub API, labelled.');
-    }catch(e){step('Recent commits','GitHub','Produck execute','fallback','Quirk: Produck execute '+e.message+' (route auth_status connect_required in Produck Connections) → retry via direct GitHub API, labelled.')}
+    try{const ex=await produck('/api/v1/execute',{code:buildGithubCommitsCode(repo)});const list=extractCommits(executeBody(ex));
+      if(list?.length){commits=list;step('Recent commits','GitHub','Produck execute','ok',list.length+' commits via Produck execute (authenticated GitHub route).');}
+      else step('Recent commits','GitHub','Produck execute','fallback','Produck execute returned '+(ex?.result?.status||ex?.error||'no result')+' → retry via direct GitHub API, labelled.');
+    }catch(e){step('Recent commits','GitHub','Produck execute','fallback','Produck execute '+e.message+' → retry via direct GitHub API, labelled.')}
   }
   if(!commits.length){
     try{commits=await j('https://api.github.com/repos/'+repo+'/commits?per_page=10');
@@ -95,8 +95,8 @@ export async function POST(req){
   const vercelTask=async()=>{ if(!hasKey) return;
     try{const ex=await produck('/api/v1/execute',{code:buildVercelDeploymentsCode()});const b=executeBody(ex);
       const summary=summarizeVercelDeployments(b); if(summary) step('Deployments','Vercel','Produck execute','ok','Latest Vercel deployments via Produck: '+summary); else if(b) step('Deployments','Vercel','Produck execute','ok','Vercel deployments returned via Produck (none listed).');
-      else step('Deployments','Vercel','Produck execute','fallback','Vercel via Produck returned '+(ex?.result?.status||ex?.error||'no result')+' — route auth_status connect_required — save the custom Vercel connection in Produck Connections to enable; labelled unavailable, never faked.');
-    }catch(e){step('Deployments','Vercel','Produck execute','fallback','Vercel via Produck '+e.message+' — route auth_status connect_required — save the custom Vercel connection in Produck Connections to enable; labelled unavailable, never faked.')} };
+      else step('Deployments','Vercel','Produck execute','fallback','Vercel via Produck returned '+(ex?.result?.status||ex?.error||'no result')+' — route auth_status connect_required — save the Vercel token under Produck Connections → Indexed → Vercel to enable; labelled unavailable, never faked.');
+    }catch(e){step('Deployments','Vercel','Produck execute','fallback','Vercel via Produck '+e.message+' — route auth_status connect_required — save the Vercel token under Produck Connections → Indexed → Vercel to enable; labelled unavailable, never faked.')} };
   await Promise.all([osvTask(),exaTask(),hnTask(),ghDeployTask(),vercelTask()]);
   // Synthesis: Nebius cited JSON, validated; deterministic fallback.
   const ev={suspect,suspectCitations:[suspectCite],vulns,upstream,upstreamCitations:trace.filter(t=>t.step==='Upstream check'&&t.status==='ok').map(t=>t.id)};

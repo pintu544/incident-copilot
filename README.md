@@ -11,12 +11,12 @@ Built for Quackathon (theme: "Give your agents the best services for any task").
 1. Parse the error (message, stack files, packages) in code.
 2. Produck `search` discovers routes per subtask: GitHub commits, OSV query,
    Exa search, Vercel deployments.
-3. Produck `execute` calls OSV + Exa live, and GitHub/Vercel when their
-   routes report `auth_status: ready` in Produck Connections (verified
-   30 Dec 2026: GitHub `/user` ready/200, commits + Vercel deployments
-   still `connect_required`/401 — reconnect GitHub and save the custom
-   Vercel connection there to enable). Until then the trace shows the
-   auth status and a labelled direct fallback is used. Nothing is faked.
+3. Produck `execute` calls OSV + Exa + authenticated GitHub commits live
+   (verified 31 Dec 2026: commits route `auth_status: ready`, execute
+   200 with `{commits:[...]}`). Vercel deployments still report
+   `connect_required`/401 until the Vercel token is saved under Produck
+   Connections → Indexed → Vercel; until then the trace shows the auth
+   status and labels Vercel unavailable. Nothing is faked.
 4. Suspect commit = recent commit touching stack-trace files / package.json;
    changed dependencies are checked on OSV.
 5. Nebius ranks hypotheses; every claim must cite a trace step or it is
